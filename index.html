@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BizTracker Pro | Secured Inventory</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        
+        /* Toast Animation */
+        .toast-in { animation: slideIn 0.3s ease-out forwards; }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800 tracking-tight">BizTracker Pro</h1>
+                <p class="text-slate-500">Inventory Management & Financials</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="exportAnnualReport()" class="bg-slate-800 text-white px-4 py-2 rounded-lg font-semibold hover:bg-slate-700 transition">Annual Report (PDF)</button>
+                <button onclick="clearAllData()" class="group flex items-center gap-2 text-red-600 border border-red-200 px-4 py-2 rounded-lg hover:bg-red-600 hover:text-white transition-all">
+                    Reset System
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <p class="text-sm text-slate-500 font-medium">Total Profit</p>
+                <h3 class="text-2xl font-bold text-emerald-600" id="stat-profit">$0.00</h3>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <p class="text-sm text-slate-500 font-medium">Total Revenue</p>
+                <h3 class="text-2xl font-bold text-slate-800" id="stat-revenue">$0.00</h3>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <p class="text-sm text-slate-500 font-medium">Remaining Stock</p>
+                <h3 class="text-2xl font-bold text-blue-600" id="stat-stock">0 Units</h3>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <p class="text-sm text-slate-500 font-medium">Tax Liability</p>
+                <h3 class="text-2xl font-bold text-amber-600" id="stat-tax">$0.00</h3>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="space-y-6">
+                <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2">🏢 Stores</h2>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="storeNameInput" placeholder="New Store Name" class="flex-1 border p-2 rounded-md outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button onclick="addStore()" class="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition">Add</button>
+                    </div>
+                    <div id="store-list" class="flex flex-wrap gap-2"></div>
+                </section>
+
+                <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                    <h2 class="text-lg font-bold mb-4">⚙️ Setup & Expenses</h2>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Global Tax (%)</label>
+                    <input type="number" id="taxRate" value="10" onchange="refreshUI()" class="w-full border p-2 rounded-md mb-4 outline-none focus:ring-2 focus:ring-indigo-500">
+                    <h3 class="font-semibold text-sm mb-2 text-slate-700">Add General Expense</h3>
+                    <input type="text" id="costActivity" placeholder="e.g. Electricity" class="w-full border p-2 rounded-md mb-2">
+                    <input type="number" id="costAmount" placeholder="Amount ($)" class="w-full border p-2 rounded-md mb-2">
+                    <button onclick="addOtherCost()" class="w-full bg-slate-100 py-2 rounded-md font-medium text-slate-700 hover:bg-slate-200 transition">Log Expense</button>
+                </section>
+
+                <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                    <h2 class="text-lg font-bold mb-4">📦 Register Inventory</h2>
+                    <div class="space-y-3">
+                        <input type="text" id="unitId" placeholder="Unit ID / Serial" class="w-full border p-2 rounded-md">
+                        <input type="text" id="unitName" placeholder="Product Name" class="w-full border p-2 rounded-md">
+                        <input type="number" id="unitCost" placeholder="Purchase Cost" class="w-full border p-2 rounded-md">
+                        <select id="unitStore" class="w-full border p-2 rounded-md bg-white"></select>
+                        <button onclick="addUnit()" class="w-full bg-indigo-600 text-white py-3 rounded-md font-bold hover:bg-indigo-700 shadow-md transition">Register Unit</button>
+                    </div>
+                </section>
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="p-6 border-b border-slate-100">
+                        <h2 class="text-lg font-bold text-slate-800">Live Inventory</h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-400 text-[10px] uppercase font-black tracking-widest">
+                                <tr>
+                                    <th class="px-6 py-4">Item</th>
+                                    <th class="px-6 py-4">Location</th>
+                                    <th class="px-6 py-4 text-center">Cost</th>
+                                    <th class="px-6 py-4">Status</th>
+                                    <th class="px-6 py-4 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inventory-body" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let state = JSON.parse(localStorage.getItem('bizDataV3')) || {
+            stores: ["Main Warehouse"],
+            units: [],
+            otherCosts: []
+        };
+
+        const save = () => localStorage.setItem('bizDataV3', JSON.stringify(state));
+
+        // --- TOAST SYSTEM ---
+        function notify(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-red-600' : 'bg-indigo-600';
+            
+            toast.className = `${bgColor} text-white px-6 py-3 rounded-lg shadow-xl toast-in flex items-center gap-3 min-w-[250px] font-medium`;
+            toast.innerHTML = `
+                <span>${type === 'success' ? '✅' : 'ℹ️'}</span>
+                <span>${message}</span>
+            `;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.5s ease';
+                setTimeout(() => toast.remove(), 500);
+            }, 3000);
+        }
+
+        // --- ACTIONS ---
+        function addStore() {
+            const name = document.getElementById('storeNameInput').value;
+            if(!name) return notify("Store name cannot be empty", "error");
+            state.stores.push(name);
+            save();
+            document.getElementById('storeNameInput').value = '';
+            refreshUI();
+            notify(`Store "${name}" created!`);
+        }
+
+        function addUnit() {
+            const id = document.getElementById('unitId').value;
+            const name = document.getElementById('unitName').value;
+            const cost = parseFloat(document.getElementById('unitCost').value) || 0;
+            const store = document.getElementById('unitStore').value;
+
+            if(!id || !name) return notify("Missing ID or Product Name", "error");
+            
+            state.units.push({ id, name, cost, store, status: 'available', sellPrice: 0, saleDate: null });
+            save();
+            refreshUI();
+            
+            // UI Cleanup
+            document.getElementById('unitId').value = '';
+            document.getElementById('unitName').value = '';
+            document.getElementById('unitCost').value = '';
+            notify(`Unit ${id} added to ${store}`);
+        }
+
+        function moveUnit(id, newStore) {
+            const unit = state.units.find(u => u.id === id);
+            if(unit) {
+                const oldStore = unit.store;
+                unit.store = newStore;
+                save();
+                refreshUI();
+                notify(`Moved ${id} from ${oldStore} to ${newStore}`, 'info');
+            }
+        }
+
+        function sellUnit(id) {
+            const price = parseFloat(prompt("Enter Selling Price:"));
+            if(!price) return;
+
+            const unit = state.units.find(u => u.id === id);
+            if(unit) {
+                unit.status = 'sold';
+                unit.sellPrice = price;
+                unit.saleDate = new Date().toISOString();
+                save();
+                refreshUI();
+                generateReceipt(unit);
+                notify(`Sold ${id} for $${price}. Receipt ready!`);
+            }
+        }
+
+        function addOtherCost() {
+            const activity = document.getElementById('costActivity').value;
+            const amount = parseFloat(document.getElementById('costAmount').value) || 0;
+            if(!activity || !amount) return notify("Enter activity and amount", "error");
+            
+            state.otherCosts.push({ activity, amount, date: new Date().toISOString() });
+            save();
+            refreshUI();
+            document.getElementById('costActivity').value = '';
+            document.getElementById('costAmount').value = '';
+            notify(`Expense logged: ${activity} ($${amount})`);
+        }
+
+        function clearAllData() {
+            const pin = prompt("Enter Security PIN (8019):");
+            if(pin === "8019") {
+                if(confirm("Wipe all system data?")) {
+                    localStorage.removeItem('bizDataV3');
+                    location.reload();
+                }
+            } else if(pin !== null) {
+                notify("Access Denied: Wrong PIN", "error");
+            }
+        }
+
+        // --- PDF LOGIC ---
+        function generateReceipt(unit) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("SALES RECEIPT", 20, 20);
+            doc.text(`ID: ${unit.id}`, 20, 40);
+            doc.text(`Product: ${unit.name}`, 20, 50);
+            doc.text(`Price: $${unit.sellPrice}`, 20, 60);
+            doc.save(`Receipt-${unit.id}.pdf`);
+        }
+
+        function exportAnnualReport() {
+            notify("Generating Full Report...", "info");
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("ANNUAL PERFORMANCE REPORT", 20, 20);
+            let y = 40;
+            state.units.filter(u => u.status === 'sold').forEach(u => {
+                doc.text(`${u.saleDate.split('T')[0]} - ${u.id}: $${u.sellPrice}`, 20, y);
+                y += 10;
+            });
+            doc.save("Annual-Report.pdf");
+        }
+
+        // --- UI REFRESH ---
+        function refreshUI() {
+            const taxRate = parseFloat(document.getElementById('taxRate').value) / 100;
+            
+            // Update Store Selects
+            const storeList = document.getElementById('store-list');
+            const unitStoreSelect = document.getElementById('unitStore');
+            storeList.innerHTML = '';
+            unitStoreSelect.innerHTML = '';
+            state.stores.forEach(s => {
+                storeList.innerHTML += `<span class="bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full text-[10px] font-bold border border-indigo-100">${s}</span>`;
+                unitStoreSelect.innerHTML += `<option value="${s}">${s}</option>`;
+            });
+
+            // Calculations
+            let unitCostTotal = state.units.reduce((s, u) => s + u.cost, 0);
+            let revenue = state.units.filter(u => u.status === 'sold').reduce((s, u) => s + u.sellPrice, 0);
+            let expenses = state.otherCosts.reduce((s, c) => s + c.amount, 0);
+            let tax = revenue * taxRate;
+            let profit = revenue - (unitCostTotal + expenses + tax);
+            let stock = state.units.filter(u => u.status === 'available').length;
+
+            document.getElementById('stat-profit').innerText = `$${profit.toFixed(2)}`;
+            document.getElementById('stat-revenue').innerText = `$${revenue.toFixed(2)}`;
+            document.getElementById('stat-stock').innerText = `${stock} Units`;
+            document.getElementById('stat-tax').innerText = `$${tax.toFixed(2)}`;
+
+            // Table
+            const tbody = document.getElementById('inventory-body');
+            tbody.innerHTML = '';
+            state.units.forEach(u => {
+                const isSold = u.status === 'sold';
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-6 py-4">
+                            <div class="font-bold text-slate-800 text-sm">${u.id}</div>
+                            <div class="text-[10px] text-slate-400 font-bold uppercase">${u.name}</div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <select onchange="moveUnit('${u.id}', this.value)" class="bg-transparent border-none p-0 text-xs font-semibold focus:ring-0 ${isSold ? 'pointer-events-none opacity-50' : 'text-indigo-600'}">
+                                ${state.stores.map(s => `<option value="${s}" ${u.store === s ? 'selected' : ''}>${s}</option>`).join('')}
+                            </select>
+                        </td>
+                        <td class="px-6 py-4 text-center font-mono text-sm">$${u.cost.toFixed(2)}</td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${isSold ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}">
+                                ${u.status}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            ${!isSold ? 
+                                `<button onclick="sellUnit('${u.id}')" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-xs font-bold hover:bg-emerald-700 transition shadow-sm">Sell</button>` : 
+                                `<span class="text-slate-800 font-bold text-sm">$${u.sellPrice.toFixed(2)}</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        refreshUI();
+    </script>
+</body>
+</html>
